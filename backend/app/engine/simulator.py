@@ -5,7 +5,7 @@ bit of a basis-state label, and probabilities[i] has index i = sum(q_k * 2**k).
 For 2 qubits the order is: index 0 = |00>, 1 = |01> (q0=1), 2 = |10> (q1=1), 3 = |11>.
 """
 import numpy as np
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit, qasm3
 from qiskit.quantum_info import Statevector, partial_trace
 
 ONE_Q = {"h", "x", "y", "z", "s", "t"}
@@ -98,3 +98,17 @@ def simulate_steps(c: dict) -> list:
         apply_gate(qc, g)
         steps.append(_step(qc, g))
     return steps
+
+
+def build_circuit(c: dict) -> QuantumCircuit:
+    """Validate the JSON circuit and return it as a Qiskit circuit."""
+    validate(c)
+    qc = QuantumCircuit(c["n_qubits"])
+    for g in c["gates"]:
+        apply_gate(qc, g)
+    return qc
+
+
+def to_qasm(c: dict) -> str:
+    """Export the circuit as OpenQASM 3 text."""
+    return qasm3.dumps(build_circuit(c))

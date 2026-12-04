@@ -4,7 +4,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from app.engine.simulator import simulate_steps, to_qasm
+from app.engine.simulator import to_qasm
+from app.engine.runner import run_simulation, SimulationTimeout
 
 app = FastAPI(title="Quantum Learning Platform API")
 
@@ -43,7 +44,9 @@ def health():
 @app.post("/simulate")
 def simulate(circuit: Circuit):
     try:
-        return {"steps": simulate_steps(circuit.to_dict())}
+        return {"steps": run_simulation(circuit.to_dict())}
+    except SimulationTimeout as e:
+        raise HTTPException(status_code=408, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 

@@ -4,8 +4,9 @@ QUBIT ORDERING (important): Qiskit is little-endian. Qubit 0 is the RIGHTMOST
 bit of a basis-state label, and probabilities[i] has index i = sum(q_k * 2**k).
 For 2 qubits the order is: index 0 = |00>, 1 = |01> (q0=1), 2 = |10> (q1=1), 3 = |11>.
 """
+import numpy as np
 from qiskit import QuantumCircuit
-from qiskit.quantum_info import Statevector
+from qiskit.quantum_info import Statevector, partial_trace
 
 ONE_Q = {"h", "x", "y", "z", "s", "t"}
 ROT = {"rx", "ry", "rz"}
@@ -63,13 +64,28 @@ def apply_gate(qc: QuantumCircuit, g: dict) -> None:
         qc.ccx(ctl[0], ctl[1], t[0])
 
 
+def bloch_vector(sv: Statevector, qubit: int, n: int) -> list:
+    """Bloch vector [x, y, z] of one qubit. Length below 1 means it is entangled."""
+    others = [q for q in range(n) if q != qubit]
+    rho = partial_trace(sv, others).data if others else np.outer(sv.data, sv.data.conj())
+    x = 2 * rho[0, 1].real
+    y = -2 * rho[0, 1].imag
+    z = (rho[0, 0] - rho[1, 1]).real
+    return [float(x), float(y), float(z)]
+
+
 def _step(qc: QuantumCircuit, gate) -> dict:
     """Snapshot of the quantum state right now."""
+    n = qc.num_qubits
     sv = Statevector.from_instruction(qc)
+    blochs = [bloch_vector(sv, q, n) for q in range(n)]
+    entangled = n > 1 and any(np.linalg.norm(b) < 0.999 for b in blochs)
     return {
         "gate": gate,
         "amplitudes": [[float(a.real), float(a.imag)] for a in sv.data],
         "probabilities": [float(p) for p in sv.probabilities()],
+        "bloch": blochs,
+        "entangled": bool(entangled),
     }
 
 

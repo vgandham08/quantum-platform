@@ -4,6 +4,8 @@ QUBIT ORDERING (important): Qiskit is little-endian. Qubit 0 is the RIGHTMOST
 bit of a basis-state label, and probabilities[i] has index i = sum(q_k * 2**k).
 For 2 qubits the order is: index 0 = |00>, 1 = |01> (q0=1), 2 = |10> (q1=1), 3 = |11>.
 """
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
 
 ONE_Q = {"h", "x", "y", "z", "s", "t"}
 ROT = {"rx", "ry", "rz"}
@@ -42,3 +44,41 @@ def validate(c: dict) -> None:
             raise ValueError(f"wrong number of qubits for gate {name}")
         if name in ROT and not isinstance(g.get("angle"), (int, float)):
             raise ValueError(f"{name} needs a numeric 'angle'")
+
+
+def apply_gate(qc: QuantumCircuit, g: dict) -> None:
+    """Add one gate (from the JSON format) to a Qiskit circuit."""
+    name, t, ctl = g["name"], g["targets"], g.get("controls", [])
+    if name in ONE_Q:
+        getattr(qc, name)(t[0])
+    elif name in ROT:
+        getattr(qc, name)(float(g["angle"]), t[0])
+    elif name == "cx":
+        qc.cx(ctl[0], t[0])
+    elif name == "cz":
+        qc.cz(ctl[0], t[0])
+    elif name == "swap":
+        qc.swap(t[0], t[1])
+    elif name == "ccx":
+        qc.ccx(ctl[0], ctl[1], t[0])
+
+
+def _step(qc: QuantumCircuit, gate) -> dict:
+    """Snapshot of the quantum state right now."""
+    sv = Statevector.from_instruction(qc)
+    return {
+        "gate": gate,
+        "amplitudes": [[float(a.real), float(a.imag)] for a in sv.data],
+        "probabilities": [float(p) for p in sv.probabilities()],
+    }
+
+
+def simulate_steps(c: dict) -> list:
+    """Step 0 is the starting state |00...0>; step i+1 is the state after gate i."""
+    validate(c)
+    qc = QuantumCircuit(c["n_qubits"])
+    steps = [_step(qc, None)]
+    for g in c["gates"]:
+        apply_gate(qc, g)
+        steps.append(_step(qc, g))
+    return steps
